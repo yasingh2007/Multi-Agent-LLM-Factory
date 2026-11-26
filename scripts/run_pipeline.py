@@ -7,8 +7,14 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+SCRIPTS = Path(__file__).resolve().parent
+for p in (str(ROOT), str(SCRIPTS)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from load_env import try_load_project_env
+
+try_load_project_env(ROOT)
 
 from agents import clean, collect, deploy, evaluate, label, train
 from agents.run_context import (

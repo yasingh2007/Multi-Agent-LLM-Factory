@@ -1,6 +1,12 @@
 # Core pipeline (always)
 pyyaml>=6.0
 
+# Optional: load .env in run_pipeline (falls back to stdlib if missing)
+python-dotenv>=1.0.0
+
+# Dev / CI
+pytest>=7.0.0
+
 # Optional: real fine-tuning (install when training.dry_run is false)
 # torch>=2.0.0
 # transformers>=4.36.0

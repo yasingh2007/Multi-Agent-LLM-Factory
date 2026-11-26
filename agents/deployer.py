@@ -1,11 +1,27 @@
 from __future__ import annotations
 
 import shutil
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from ._io import read_json, with_run_id, write_json
+
+
+def _zip_deploy_bundle(pkg_dir: Path, zip_name: str) -> tuple[str, list[str]]:
+    zip_path = pkg_dir / zip_name
+    members: list[str] = []
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(pkg_dir.rglob("*")):
+            if not path.is_file():
+                continue
+            if path.resolve() == zip_path.resolve():
+                continue
+            arcname = path.relative_to(pkg_dir).as_posix()
+            zf.write(path, arcname)
+            members.append(arcname)
+    return zip_name, members
 
 
 def _copy_checkpoint(src: Path, dest: Path) -> list[str]:
@@ -87,6 +103,9 @@ def run(config: dict[str, Any]) -> None:
         packaged_files.append("model/")
         packaged_files.extend(f"model/{name}" for name in copied)
 
+    create_zip = bool(deploy_cfg.get("create_zip", True))
+    zip_name = str(deploy_cfg.get("bundle_zip_name", "release_bundle.zip"))
+
     release = with_run_id(
         config,
         {
@@ -96,6 +115,15 @@ def run(config: dict[str, Any]) -> None:
             "checkpoint_path": selection.get("path"),
             "deployable": selection.get("deployable", False),
             "files": packaged_files,
+            "bundle_zip": zip_name if create_zip else None,
         },
     )
     write_json(pkg_dir / "release_manifest.json", release)
+
+    if create_zip:
+        _, bundle_members = _zip_deploy_bundle(pkg_dir, zip_name)
+        packaged_files.append(zip_name)
+        release["files"] = packaged_files
+        release["bundle_archive_entries"] = bundle_members
+        write_json(pkg_dir / "release_manifest.json", with_run_id(config, release))
+        _zip_deploy_bundle(pkg_dir, zip_name)

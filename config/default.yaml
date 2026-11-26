@@ -75,3 +75,5 @@ evaluation:
 
 deployment:
   package_dir: artifacts/deploy
+  create_zip: true
+  bundle_zip_name: release_bundle.zip

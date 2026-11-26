@@ -81,6 +81,18 @@ See **`data/labeled/sample_dpo.schema.jsonl`** for one-line schema reference. Fe
 
 Tune thresholds under **`evaluation.gates`**; the run **fails** (`passed: false`) when gates are breached.
 
+## Ops & quality
+
+```bash
+pip install -r requirements.txt
+python -m pytest tests/ -q
+python scripts/run_pipeline.py
+```
+
+- **`.env`**: `run_pipeline.py` loads project `.env` via `python-dotenv` when installed; otherwise a small stdlib parser runs (`scripts/load_env.py`).
+- **Deploy zip**: `deployment.create_zip: true` → `artifacts/deploy/release_bundle.zip` + `bundle_archive_entries` in `release_manifest.json`.
+- **CI**: `.github/workflows/pipeline-ci.yml` runs `pytest` and the full heuristic dry-run pipeline (eval fail-fast exit code).
+
 ## Extending
 
 - Swap **Collector** to pull from APIs or object storage; keep the same JSONL + manifest shape.
