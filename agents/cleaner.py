@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ._io import read_jsonl, with_run_id, write_json, write_jsonl
+from .cleaner_filters import language_allowed, scrub_pii
 
 
 def _norm(text: str, lowercase: bool, strip_ws: bool) -> str:
@@ -18,7 +19,7 @@ def _norm(text: str, lowercase: bool, strip_ws: bool) -> str:
 
 
 def run(config: dict[str, Any]) -> None:
-    """Dataset Cleaner: normalize, dedupe, filter by length."""
+    """Dataset Cleaner: normalize, dedupe, filter, optional PII scrub and language gate."""
     paths = config["paths"]
     clean_cfg = config.get("cleaner", {})
 
@@ -31,7 +32,14 @@ def run(config: dict[str, Any]) -> None:
     rows = read_jsonl(raw_path)
     seen: set[str] = set()
     out: list[dict[str, Any]] = []
-    dropped: dict[str, int] = {"too_short": 0, "too_long": 0, "duplicate": 0, "missing_text": 0}
+    dropped: dict[str, int] = {
+        "too_short": 0,
+        "too_long": 0,
+        "duplicate": 0,
+        "missing_text": 0,
+        "non_english": 0,
+    }
+    pii_scrubbed_rows = 0
 
     min_chars = int(clean_cfg.get("min_chars", 1))
     max_chars = int(clean_cfg.get("max_chars", 100_000))
@@ -39,12 +47,41 @@ def run(config: dict[str, Any]) -> None:
     strip_ws = bool(clean_cfg.get("strip_extra_whitespace", True))
     dedupe = bool(clean_cfg.get("dedupe", True))
 
+    pii_cfg = clean_cfg.get("pii", {})
+    pii_enabled = bool(clean_cfg.get("pii_scrub", False) or pii_cfg)
+    lang_cfg = clean_cfg.get("language_filter", {})
+    lang_enabled = bool(lang_cfg.get("enabled", False))
+    allowed_langs = list(lang_cfg.get("allowed", ["en"]))
+    min_lang_prob = float(lang_cfg.get("min_prob", 0.8))
+
     for row in rows:
         text = row.get("text")
         if not isinstance(text, str) or not text.strip():
             dropped["missing_text"] += 1
             continue
+
+        if pii_enabled:
+            text, pii_hit = scrub_pii(
+                text,
+                scrub_email=bool(pii_cfg.get("email", True)),
+                scrub_phone=bool(pii_cfg.get("phone", True)),
+                email_token=str(pii_cfg.get("email_token", "[EMAIL]")),
+                phone_token=str(pii_cfg.get("phone_token", "[PHONE]")),
+            )
+            if pii_hit:
+                pii_scrubbed_rows += 1
+
         normalized = _norm(text, lowercase, strip_ws)
+
+        if lang_enabled:
+            ok, detected, prob = language_allowed(normalized, allowed_langs, min_lang_prob)
+            if not ok:
+                dropped["non_english"] += 1
+                continue
+            row_meta = {"detected_language": detected, "language_prob": prob}
+        else:
+            row_meta = {}
+
         if len(normalized) < min_chars:
             dropped["too_short"] += 1
             continue
@@ -57,7 +94,12 @@ def run(config: dict[str, Any]) -> None:
             continue
         if dedupe:
             seen.add(key)
+
         new_row = {**row, "text": normalized}
+        if row_meta:
+            new_row.setdefault("meta", {})
+            if isinstance(new_row["meta"], dict):
+                new_row["meta"].update(row_meta)
         out.append(new_row)
 
     write_jsonl(clean_path, out)
@@ -68,6 +110,9 @@ def run(config: dict[str, Any]) -> None:
         "input_rows": len(rows),
         "output_rows": len(out),
         "dropped": dropped,
+        "pii_scrubbed_rows": pii_scrubbed_rows,
+        "pii_scrub_enabled": pii_enabled,
+        "language_filter_enabled": lang_enabled,
         "clean_path": str(clean_path.as_posix()),
     }
     write_json(stats_path, with_run_id(config, stats))
