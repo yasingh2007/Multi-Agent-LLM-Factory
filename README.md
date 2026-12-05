@@ -41,7 +41,16 @@ Stages run in order. Training defaults to **`dry_run: true`** (writes a stub und
 ## Sample data
 
 - **`data/raw/sample_corpus.jsonl`**: noisy duplicate lines (simulates collector output).
+- **`data/raw/sources/*.txt`**: extra text files merged by the collector (`ingest_strategy: seed_then_sources`).
 - After the pipeline, **`data/clean/`** and **`data/labeled/sft.jsonl`** hold cleaned and instruction-formatted rows.
+
+### Collector / cleaner
+
+| Feature | Config |
+|---------|--------|
+| Folder ingest | `collector.sources_dir`, `sources_glob`, `ingest_strategy` (`seed_only` \| `sources_only` \| `seed_then_sources`) |
+| PII scrub | `cleaner.pii_scrub: true` — emails/phones → `[EMAIL]` / `[PHONE]` |
+| Language filter | `cleaner.language_filter.enabled: true` (requires `pip install langdetect`) |
 
 ## Configuration
 

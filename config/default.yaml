@@ -9,6 +9,9 @@ paths:
 
 collector:
   seed_file: data/raw/sample_corpus.jsonl
+  sources_dir: data/raw/sources
+  sources_glob: "*.txt"
+  ingest_strategy: seed_then_sources
   manifest_extra:
     project: small-llm-training-factory-demo
     license_hint: "synthetic_sample_only"
@@ -19,6 +22,16 @@ cleaner:
   lowercase: true
   strip_extra_whitespace: true
   dedupe: true
+  pii_scrub: true
+  pii:
+    email: true
+    phone: true
+    email_token: "[EMAIL]"
+    phone_token: "[PHONE]"
+  language_filter:
+    enabled: false
+    allowed: [en]
+    min_prob: 0.8
 
 labeling:
   instruction: "Summarize the following text in one sentence."

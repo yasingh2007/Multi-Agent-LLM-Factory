@@ -4,6 +4,9 @@ pyyaml>=6.0
 # Optional: load .env in run_pipeline (falls back to stdlib if missing)
 python-dotenv>=1.0.0
 
+# Optional: cleaner language_filter (set cleaner.language_filter.enabled: true)
+# langdetect>=1.0.9
+
 # Dev / CI
 pytest>=7.0.0
 
